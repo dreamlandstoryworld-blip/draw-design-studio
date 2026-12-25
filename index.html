@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#111827">
+<title>Draw & Design Studio</title>
+<style>
+:root{--bg:#0b1020;--panel:#151d31;--panel2:#1d2942;--text:#f8fafc;--muted:#a8b3c7;--accent:#8b5cf6;--line:#2d3a55}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(135deg,#0b1020,#17213a);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif}
+header{padding:20px 16px;text-align:center}header h1{margin:0;font-size:clamp(1.5rem,4vw,2.3rem)}header p{margin:7px 0 0;color:var(--muted)}
+.app{max-width:1200px;margin:auto;padding:0 14px 24px;display:grid;grid-template-columns:270px 1fr;gap:14px}
+.panel,.workspace{background:rgba(21,29,49,.96);border:1px solid var(--line);border-radius:18px;padding:15px;box-shadow:0 12px 35px #0003}
+.group{margin-bottom:17px}.group h3{font-size:.88rem;color:#c4b5fd;margin:0 0 10px;text-transform:uppercase;letter-spacing:.07em}
+.tools{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+button,.upload-label{border:1px solid var(--line);background:var(--panel2);color:var(--text);border-radius:10px;padding:10px 9px;font-weight:600;cursor:pointer;font-size:.88rem}
+button:hover,.upload-label:hover{border-color:#a78bfa;background:#293858}button.active{background:var(--accent);border-color:var(--accent)}
+label{display:block;color:var(--muted);font-size:.84rem;margin:9px 0 5px}input[type=color]{width:100%;height:40px;border:0;background:none;cursor:pointer}input[type=range]{width:100%;accent-color:#a78bfa}
+select{width:100%;padding:9px;border-radius:9px;background:var(--panel2);color:white;border:1px solid var(--line)}
+.actions{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}.primary{background:#6d45d8;border-color:#8b5cf6}.danger{background:#552b3b}
+.canvas-wrap{background:#fff;border-radius:13px;overflow:hidden;position:relative;min-height:420px;touch-action:none}
+canvas{display:block;width:100%;height:min(68vh,700px);min-height:420px;touch-action:none;cursor:crosshair}
+.canvas-note{color:var(--muted);font-size:.8rem;margin:10px 2px 0}
+input[type=file]{display:none}.upload-label{text-align:center;display:block}
+footer{text-align:center;color:var(--muted);font-size:.8rem;padding:0 15px 22px}
+@media(max-width:760px){.app{grid-template-columns:1fr}.panel{order:2}.workspace{order:1}canvas{height:55vh;min-height:340px}.tools{grid-template-columns:repeat(4,1fr)}.tools button{padding:9px 4px;font-size:.78rem}}
+</style>
+</head>
+<body>
+<header><h1>🎨 Draw & Design Studio</h1><p>A free drawing space for sketches, ideas and creative fun.</p></header>
+<main class="app">
+<aside class="panel">
+ <section class="group"><h3>Drawing tools</h3><div class="tools" id="toolButtons">
+  <button class="active" data-tool="pen">✏️ Pencil</button><button data-tool="brush">🖌️ Brush</button>
+  <button data-tool="eraser">🧽 Eraser</button><button data-tool="line">／ Line</button>
+  <button data-tool="rect">▭ Rectangle</button><button data-tool="circle">◯ Circle</button>
+ </div></section>
+ <section class="group"><h3>Style</h3>
+  <label for="color">Drawing colour</label><input id="color" type="color" value="#222222">
+  <label for="size">Brush size: <span id="sizeValue">5</span> px</label><input id="size" type="range" min="1" max="50" value="5">
+  <label for="background">Canvas background</label><select id="background"><option value="#ffffff">White</option><option value="#fff7ed">Warm white</option><option value="#f1f5f9">Light grey</option><option value="#111827">Dark</option></select>
+ </section>
+ <section class="group"><h3>Image</h3>
+  <label class="upload-label" for="imageInput">📷 Upload a photo</label><input id="imageInput" type="file" accept="image/*">
+  <div class="actions" style="margin-top:8px"><button id="sketchBtn">Pencil effect</button><button id="resetFilter">Reset photo</button></div>
+ </section>
+ <section class="group"><h3>Actions</h3><div class="actions">
+  <button id="undo">↶ Undo</button><button id="redo">↷ Redo</button>
+  <button id="clear" class="danger">Clear canvas</button><button id="download" class="primary">⬇ Save PNG</button>
+ </div></section>
+ <p class="canvas-note">Tip: On a phone, draw with your finger. Use Undo if you make a mistake.</p>
+</aside>
+<section class="workspace">
+ <div class="canvas-wrap"><canvas id="canvas" aria-label="Drawing canvas"></canvas></div>
+ <p class="canvas-note">Your artwork stays in this browser session. Save it as a PNG before leaving.</p>
+</section>
+</main>
+<footer>Draw & Design Studio · Free browser-based drawing tool</footer>
+<script>
+(() => {
+ const canvas=document.getElementById('canvas'),ctx=canvas.getContext('2d');
+ const color=document.getElementById('color'),size=document.getElementById('size'),sizeValue=document.getElementById('sizeValue');
+ const bg=document.getElementById('background');
+ let tool='pen',drawing=false,start=null,last=null,undoStack=[],redoStack=[],photo=null,photoFilter='none';
+ function dimensions(){const r=canvas.getBoundingClientRect(),dpr=Math.max(1,window.devicePixelRatio||1);return {w:r.width,h:r.height,dpr}}
+ function saveState(){try{undoStack.push(canvas.toDataURL());if(undoStack.length>30)undoStack.shift();redoStack=[]}catch(e){}}
+ function resizeCanvas(keep=true){
+  let old=keep&&canvas.width?canvas.toDataURL():null;const {w,h,dpr}=dimensions();
+  canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.fillStyle=bg.value;ctx.fillRect(0,0,w,h);
+  if(old){const im=new Image();im.onload=()=>ctx.drawImage(im,0,0,w,h);im.src=old}
+ }
+ function point(e){const r=canvas.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top}}
+ function style(){ctx.lineCap='round';ctx.lineJoin='round';ctx.lineWidth=Number(size.value);ctx.strokeStyle=tool==='eraser'?bg.value:color.value;ctx.fillStyle=ctx.strokeStyle}
+ function drawSegment(a,b){style();ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke()}
+ function previewShape(p){ctx.clearRect(0,0,canvas.clientWidth,canvas.clientHeight);ctx.fillStyle=bg.value;ctx.fillRect(0,0,canvas.clientWidth,canvas.clientHeight);if(photo)drawPhoto();if(start&&p){style();ctx.beginPath();if(tool==='line'){ctx.moveTo(start.x,start.y);ctx.lineTo(p.x,p.y)}else if(tool==='rect'){ctx.rect(start.x,start.y,p.x-start.x,p.y-start.y)}else if(tool==='circle'){let rx=(p.x-start.x)/2,ry=(p.y-start.y)/2;ctx.ellipse(start.x+rx,start.y+ry,Math.abs(rx),Math.abs(ry),0,0,Math.PI*2)}ctx.stroke()}}
+ function drawPhoto(){if(!photo)return;ctx.save();ctx.filter=photoFilter;let scale=Math.min(canvas.clientWidth/photo.width,canvas.clientHeight/photo.height);let w=photo.width*scale,h=photo.height*scale;ctx.drawImage(photo,(canvas.clientWidth-w)/2,(canvas.clientHeight-h)/2,w,h);ctx.restore()}
+ canvas.addEventListener('pointerdown',e=>{e.preventDefault();canvas.setPointerCapture(e.pointerId);saveState();drawing=true;start=last=point(e);if(tool==='pen'||tool==='brush'||tool==='eraser'){if(tool==='brush')size.value=Math.max(1,Number(size.value));style();ctx.beginPath();ctx.arc(start.x,start.y,Math.max(1,Number(size.value)/2),0,Math.PI*2);ctx.fill()}});
+ canvas.addEventListener('pointermove',e=>{if(!drawing)return;e.preventDefault();const p=point(e);if(['pen','brush','eraser'].includes(tool)){if(tool==='brush'){ctx.save();ctx.globalAlpha=.45;drawSegment(last,p);ctx.restore()}else drawSegment(last,p);last=p}else previewShape(p)});
+ function finish(e){if(!drawing)return;const p=point(e);if(['line','rect','circle'].includes(tool)){// preserve background/photo and commit shape
+  previewShape(p);
+ }drawing=false;start=last=null}
+ canvas.addEventListener('pointerup',finish);canvas.addEventListener('pointercancel',finish);
+ document.querySelectorAll('[data-tool]').forEach(b=>b.addEventListener('click',()=>{tool=b.dataset.tool;document.querySelectorAll('[data-tool]').forEach(x=>x.classList.toggle('active',x===b))}));
+ size.addEventListener('input',()=>sizeValue.textContent=size.value);
+ bg.addEventListener('change',()=>{saveState();let old=canvas.toDataURL();resizeCanvas(false);const im=new Image();im.onload=()=>ctx.drawImage(im,0,0,canvas.clientWidth,canvas.clientHeight);im.src=old});
+ function restore(data){const im=new Image();im.onload=()=>{ctx.clearRect(0,0,canvas.clientWidth,canvas.clientHeight);ctx.fillStyle=bg.value;ctx.fillRect(0,0,canvas.clientWidth,canvas.clientHeight);ctx.drawImage(im,0,0,canvas.clientWidth,canvas.clientHeight)};im.src=data}
+ document.getElementById('undo').onclick=()=>{if(!undoStack.length)return;redoStack.push(canvas.toDataURL());restore(undoStack.pop())};
+ document.getElementById('redo').onclick=()=>{if(!redoStack.length)return;undoStack.push(canvas.toDataURL());restore(redoStack.pop())};
+ document.getElementById('clear').onclick=()=>{saveState();photo=null;ctx.fillStyle=bg.value;ctx.fillRect(0,0,canvas.clientWidth,canvas.clientHeight)};
+ document.getElementById('download').onclick=()=>{const a=document.createElement('a');a.download='my-drawing.png';a.href=canvas.toDataURL('image/png');a.click()};
+ document.getElementById('imageInput').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const url=URL.createObjectURL(f);const im=new Image();im.onload=()=>{saveState();photo=im;photoFilter='none';ctx.fillStyle=bg.value;ctx.fillRect(0,0,canvas.clientWidth,canvas.clientHeight);drawPhoto();URL.revokeObjectURL(url)};im.src=url});
+ document.getElementById('sketchBtn').onclick=()=>{if(!photo){alert('Upload a photo first.');return}saveState();photoFilter='grayscale(1) contrast(1.7) brightness(1.12)';ctx.fillStyle=bg.value;ctx.fillRect(0,0,canvas.clientWidth,canvas.clientHeight);drawPhoto()};
+ document.getElementById('resetFilter').onclick=()=>{if(!photo)return;saveState();photoFilter='none';ctx.fillStyle=bg.value;ctx.fillRect(0,0,canvas.clientWidth,canvas.clientHeight);drawPhoto()};
+ window.addEventListener('resize',()=>resizeCanvas(true));
+ resizeCanvas(false);
+})();
+</script>
+</body></html>
